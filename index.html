@@ -4,666 +4,911 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZenInvoice - Simpler Invoicing & Reconciliation for Micro-Business</title>
-    <meta name="description" content="ZenInvoice helps small teams build beautiful invoices and automatically reconcile bank statements with zero accounting training.">
-    <link rel="stylesheet" href="styles.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
+        
+        :root {
+            --font-heading: 'Outfit', sans-serif;
+            --font-body: 'Inter', sans-serif;
+            --bg-primary: #f8fafc; --bg-secondary: #ffffff; --bg-sidebar: #0f172a;
+            --text-primary: #0f172a; --text-secondary: #64748b; --text-muted: #94a3b8;
+            --color-brand: #4f46e5; --color-brand-light: #e0e7ff; --color-brand-glow: rgba(79, 70, 229, 0.15);
+            --color-emerald: #10b981; --color-emerald-light: #d1fae5;
+            --color-rose: #f43f5e; --color-rose-light: #ffe4e6;
+            --color-amber: #f59e0b; --color-amber-light: #fef3c7;
+            --color-border: #e2e8f0; --color-card-shadow: rgba(148, 163, 184, 0.08);
+            --radius-sm: 8px; --radius-md: 12px; --radius-lg: 20px;
+            --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            --transition-quick: all 0.15s ease;
+        }
+        [data-theme="dark"] {
+            --bg-primary: #0b0f19; --bg-secondary: #131a26; --bg-sidebar: #090d16;
+            --text-primary: #f8fafc; --text-secondary: #94a3b8; --text-muted: #64748b;
+            --color-brand: #6366f1; --color-brand-light: #1e1b4b; --color-brand-glow: rgba(99, 102, 241, 0.25);
+            --color-border: #222d3f; --color-card-shadow: rgba(0, 0, 0, 0.2);
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: inherit; }
+        body { background-color: var(--bg-primary); color: var(--text-primary); font-family: var(--font-body); font-size: 15px; line-height: 1.5; height: 100vh; overflow: hidden; transition: background-color 0.3s ease; }
+        button, input, select, textarea { outline: none; border: none; }
+        a { color: var(--color-brand); text-decoration: none; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 4px; }
+        
+        /* Layout */
+        .app-container { display: grid; grid-template-columns: 260px 1fr; height: 100vh; width: 100vw; }
+        
+        /* Sidebar */
+        .app-sidebar { background-color: var(--bg-sidebar); padding: 2rem 1.5rem; display: flex; flex-direction: column; justify-content: space-between; z-index: 10; border-right: 1px solid var(--color-border); }
+        .brand-section { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 2.5rem; }
+        .brand-logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, var(--color-brand), #818cf8); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: 800; font-size: 1.25rem; font-family: var(--font-heading); }
+        .brand-name { font-family: var(--font-heading); font-size: 1.35rem; font-weight: 700; color: white; letter-spacing: -0.5px; }
+        .brand-subtitle { font-size: 0.65rem; color: #94a3b8; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; }
+        
+        .sidebar-nav { display: flex; flex-direction: column; gap: 0.5rem; flex-grow: 1; }
+        .nav-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; border-radius: var(--radius-md); color: #94a3b8; font-weight: 500; cursor: pointer; transition: var(--transition-smooth); background: transparent; width: 100%; text-align: left;}
+        .nav-item svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; fill: none; }
+        .nav-item:hover, .nav-item.active { color: #ffffff; background: rgba(255, 255, 255, 0.08); }
+        .nav-item.active { background: var(--color-brand); color: white; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25); }
+        
+        .profile-section { display: flex; align-items: center; gap: 0.75rem; padding-top: 1.5rem; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+        .profile-avatar { width: 38px; height: 38px; border-radius: 50%; background: #64748b; display: flex; align-items: center; justify-content: center; color: white; font-weight: 600; font-size: 0.9rem; }
+        .profile-name { font-size: 0.9rem; font-weight: 600; color: white; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 120px;}
+        
+        /* Main Workspace */
+        .app-viewport { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        .top-bar { height: 70px; border-bottom: 1px solid var(--color-border); background-color: var(--bg-secondary); display: flex; align-items: center; justify-content: space-between; padding: 0 2rem; z-index: 5; }
+        .top-bar-title { font-family: var(--font-heading); font-size: 1.25rem; font-weight: 600; }
+        .mobile-brand-title { display: none; }
+        .top-bar-actions { display: flex; align-items: center; gap: 1rem; }
+        
+        .theme-toggle { background: none; border: 1px solid var(--color-border); border-radius: 50%; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--text-secondary); transition: var(--transition-smooth); }
+        .theme-toggle:hover { background-color: var(--bg-primary); }
+        
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.6rem 1.2rem; border-radius: var(--radius-md); font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: var(--transition-smooth); }
+        .btn-primary { background-color: var(--color-brand); color: white; }
+        .btn-secondary { background-color: var(--bg-primary); border-color: var(--color-border); color: var(--text-primary); }
+        .btn-success { background-color: var(--color-emerald); color: white; }
+        .btn-icon { width: 32px; height: 32px; border-radius: 6px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--color-border); background-color: var(--bg-secondary); cursor: pointer; color: var(--text-secondary); }
+        .btn-icon:hover { color: var(--color-brand); border-color: var(--color-brand); background-color: var(--color-brand-light); }
+        
+        /* Views */
+        .view-frame { flex-grow: 1; overflow-y: auto; padding: 2rem; position: relative; }
+        .view-section { display: none; animation: fadeIn 0.3s ease; }
+        .view-section.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Dashboard */
+        .dashboard-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
+        .kpi-card { background-color: var(--bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: 0 4px 12px var(--color-card-shadow); display: flex; flex-direction: column; justify-content: space-between; }
+        .kpi-label { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; margin-bottom: 0.5rem; }
+        .kpi-value { font-family: var(--font-heading); font-size: 2rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem; }
+        
+        .conversational-box { background: linear-gradient(135deg, var(--bg-secondary), var(--bg-primary)); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.5rem; margin-bottom: 2rem; display: flex; align-items: center; gap: 1.5rem; box-shadow: 0 4px 12px var(--color-card-shadow); }
+        .box-emoji { font-size: 2.5rem; }
+        .conversational-text h4 { font-family: var(--font-heading); font-size: 1.15rem; font-weight: 700; margin-bottom: 0.25rem; }
+        
+        .grid-card { background-color: var(--bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: 0 4px 12px var(--color-card-shadow); margin-bottom: 2rem;}
+        .grid-card-title { font-family: var(--font-heading); font-size: 1.1rem; font-weight: 700; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; }
+        
+        /* Invoice Directory */
+        .invoices-header-actions { display: flex; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
+        .filter-pills { display: flex; gap: 0.5rem; flex-wrap: wrap;}
+        .filter-pill { padding: 0.5rem 1rem; border-radius: var(--radius-md); background-color: var(--bg-secondary); border: 1px solid var(--color-border); color: var(--text-secondary); cursor: pointer; font-size: 0.85rem; font-weight: 500;}
+        .filter-pill.active { background-color: var(--color-brand-light); border-color: var(--color-brand); color: var(--color-brand); }
+        
+        .invoice-table-card { background-color: var(--bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow-x: auto; box-shadow: 0 4px 12px var(--color-card-shadow); }
+        .invoice-table { width: 100%; border-collapse: collapse; text-align: left; }
+        .invoice-table th { background-color: var(--bg-primary); padding: 1rem 1.5rem; font-size: 0.8rem; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--color-border); }
+        .invoice-table td { padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--color-border); }
+        .status-badge { padding: 0.2rem 0.5rem; border-radius: 6px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+        
+        /* Invoice Builder Split Screen */
+        .builder-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; align-items: start; }
+        .builder-form-card { background-color: var(--bg-secondary); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 2rem; box-shadow: 0 4px 12px var(--color-card-shadow); }
+        .form-group-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+        .form-group { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 1.25rem; }
+        .form-group label { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+        .form-control { padding: 0.65rem 0.85rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background-color: var(--bg-primary); width: 100%; }
+        .form-control:focus { border-color: var(--color-brand); box-shadow: 0 0 0 3px var(--color-brand-glow); background-color: var(--bg-secondary); }
+        
+        .line-items-section-title { font-weight: 700; font-size: 0.95rem; margin-top: 1.5rem; margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; }
+        .line-item-row { display: grid; grid-template-columns: 4fr 1.5fr 2fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem; align-items: center; }
+        
+        .builder-preview-wrapper { position: sticky; top: 2rem; }
+        .a4-invoice-preview { width: 100%; aspect-ratio: 1 / 1.4142; background-color: #ffffff; color: #1e293b; border-radius: 4px; border: 1px solid var(--color-border); padding: 3rem; display: flex; flex-direction: column; font-family: 'Inter', sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .a4-header { display: flex; justify-content: space-between; border-bottom: 2px solid #f1f5f9; padding-bottom: 1.5rem; margin-bottom: 2rem; }
+        .a4-logo-title { font-family: var(--font-heading); font-size: 1.6rem; font-weight: 800; color: #0f172a; }
+        .a4-title-tag h2 { font-family: var(--font-heading); font-size: 1.8rem; font-weight: 700; color: var(--color-brand); text-transform: uppercase; }
+        .a4-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+        .a4-items-table { width: 100%; border-collapse: collapse; margin-bottom: 2rem; flex-grow: 1;}
+        .a4-items-table th { background-color: #f8fafc; border-bottom: 2px solid #e2e8f0; padding: 0.6rem 0.8rem; text-align: left; }
+        .a4-items-table td { padding: 0.75rem 0.8rem; border-bottom: 1px solid #f1f5f9; }
+        .a4-totals-area { display: flex; justify-content: flex-end; margin-bottom: 2rem; }
+        .a4-totals-table { width: 250px; }
+        .a4-totals-table td { padding: 0.4rem 0; text-align: right; }
+        .a4-totals-table .grand-total td { font-size: 1.15rem; font-weight: 800; color: var(--color-brand); border-top: 2px solid #cbd5e1; padding-top: 0.6rem;}
+        
+        /* Modals & Overlays */
+        .tour-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15,23,42,0.8); backdrop-filter: blur(4px); z-index: 9999; display: none; align-items: center; justify-content: center; }
+        .tour-card { background: var(--bg-secondary); border-radius: var(--radius-lg); width: 100%; max-width: 480px; padding: 2rem; position: relative; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        .toast-container { position: fixed; bottom: 2rem; right: 2rem; display: flex; flex-direction: column; gap: 0.75rem; z-index: 99999; }
+        .toast { background: var(--bg-secondary); border: 1px solid var(--color-border); border-left: 4px solid var(--color-brand); border-radius: var(--radius-md); padding: 1rem 1.25rem; display: flex; gap: 0.75rem; box-shadow: 0 10px 30px rgba(0,0,0,0.15); animation: slideIn 0.3s; }
+        @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+
+        /* Auth Screen */
+        #auth-screen { background: var(--bg-sidebar); flex-direction: column; text-align: center; color: white; display: flex; z-index: 100000; }
+        .auth-box { background: var(--bg-secondary); color: var(--text-primary); padding: 2.5rem; border-radius: var(--radius-lg); width: 100%; max-width: 400px; box-shadow: 0 20px 40px rgba(0,0,0,0.4); text-align: left; }
+
+        /* Sticky Action Bar (Hidden on Desktop) */
+        .mobile-sticky-actions { display: none; }
+
+        /* MOBILE RESPONSIVENESS */
+        @media (max-width: 768px) {
+            .app-container { grid-template-columns: 1fr; }
+            .app-sidebar { position: fixed; bottom: 0; height: 65px; width: 100%; flex-direction: row; padding: 0; border-top: 1px solid var(--color-border); justify-content: space-around; }
+            .brand-wrapper { display: none; }
+            .profile-section { display: none; }
+            .sidebar-nav { flex-direction: row; justify-content: space-around; width: 100%; margin: 0; }
+            .nav-item { flex-direction: column; padding: 0.5rem; font-size: 0.7rem; gap: 0.2rem; border-radius: 0; justify-content: center; }
+            .app-viewport { height: calc(100vh - 65px); }
+            
+            /* Mobile Top Branding */
+            .top-bar { padding: 0 1rem; }
+            .top-bar-title { display: none; }
+            .mobile-brand-title { display: flex; align-items: center; gap: 0.5rem; font-family: var(--font-heading); font-size: 1.1rem; font-weight: 700; color: var(--text-primary); }
+            
+            .dashboard-kpis { grid-template-columns: 1fr 1fr; }
+            .dashboard-grid, .builder-layout { grid-template-columns: 1fr; }
+            .invoices-header-actions { flex-direction: column; align-items: stretch; }
+            .form-group-row { grid-template-columns: 1fr; }
+            .line-item-row { min-width: 500px; }
+            #builder-items-container { overflow-x: auto; }
+            
+            /* Enable Sticky Action Bar on Mobile */
+            .desktop-actions { display: none !important; }
+            .mobile-sticky-actions { 
+                display: flex; position: fixed; bottom: 65px; left: 0; right: 0; 
+                background: var(--bg-secondary); padding: 1rem; 
+                box-shadow: 0 -4px 15px rgba(0,0,0,0.1); gap: 1rem; 
+                z-index: 50; border-top: 1px solid var(--color-border); 
+            }
+            .builder-preview-wrapper { overflow-x: auto; padding-bottom: 90px; }
+            .a4-invoice-preview { min-width: 650px; padding: 2rem !important; }
+        }
+
+        /* Print Settings */
+        @media print {
+            body * { visibility: hidden; }
+            .a4-invoice-preview, .a4-invoice-preview * { visibility: visible; }
+            .a4-invoice-preview { position: absolute; left: 0; top: 0; width: 100%; border: none; box-shadow: none; padding: 0; }
+        }
+    </style>
 </head>
 <body>
 
-    <!-- Confetti Layer for Smart Matches -->
-    <div id="confetti-container" class="confetti-layer"></div>
+    <div class="tour-overlay" id="auth-screen">
+        <div class="brand-logo-icon" style="width:60px; height:60px; font-size:2rem; margin-bottom: 1rem;">Z</div>
+        <h2 style="font-family: var(--font-heading); margin-bottom: 0.5rem;">ZenInvoice Cloud</h2>
+        <p style="margin-bottom: 2rem; color: #94a3b8; font-size: 0.9rem;">Proudly made by Sanyam Kalmani</p>
+        
+        <div class="auth-box">
+            <h3 style="margin-bottom: 1rem;" id="auth-title">Log In to Sync Data</h3>
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="auth-email" class="form-control" placeholder="you@company.com">
+            </div>
+            <div class="form-group">
+                <label>Password</label>
+                <input type="password" id="auth-pass" class="form-control" placeholder="••••••••">
+            </div>
+            <button class="btn btn-primary" style="width:100%; margin-top: 1rem; padding: 0.8rem;" onclick="handleAuth()">Access Dashboard</button>
+            
+            <div style="margin-top: 1.5rem; text-align: center; font-size: 0.85rem;">
+                <a href="#" onclick="toggleAuthMode()" id="auth-toggle">Don't have an account? Sign Up</a>
+            </div>
+            
+            <hr style="border:none; border-top:1px solid var(--color-border); margin: 1.5rem 0;">
+            <button class="btn btn-secondary" style="width:100%;" onclick="continueOffline()">Continue Offline / Guest Mode &rarr;</button>
+        </div>
+    </div>
 
-    <!-- Main Shell App Grid Layout -->
     <div class="app-container">
-
-        <!-- Sidebar Navigation -->
+        
         <aside class="app-sidebar">
             <div class="brand-wrapper">
                 <div class="brand-section">
                     <div class="brand-logo-icon">Z</div>
                     <div style="display: flex; flex-direction: column;">
                         <h1 class="brand-name">ZenInvoice</h1>
-                        <span style="font-size: 0.65rem; color: var(--text-muted); font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase;">by Sanyam Kalmani</span>
+                        <span class="brand-subtitle">by Sanyam Kalmani</span>
                     </div>
                 </div>
 
                 <nav class="sidebar-nav">
                     <button class="nav-item active" id="nav-dashboard" onclick="switchView('dashboard')">
-                        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-                        Dashboard
+                        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg> Dashboard
                     </button>
                     <button class="nav-item" id="nav-invoices" onclick="switchView('invoices')">
-                        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                        Invoices
+                        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg> Invoices
                     </button>
                     <button class="nav-item" id="nav-expenses" onclick="switchView('expenses')">
-                        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-                        Expenses
+                        <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="2" y1="12" x2="22" y2="12"/></svg> Expenses
                     </button>
                     <button class="nav-item" id="nav-settings" onclick="openSettingsModal()">
-                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        Settings
+                        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg> Settings
                     </button>
                 </nav>
             </div>
-
-            <!-- Profile Info Footer -->
             <div class="profile-section">
                 <div class="profile-avatar" id="sidebar-avatar">SK</div>
                 <div class="profile-info">
                     <h3 class="profile-name" id="sidebar-name">Sanyam Kalmani</h3>
-                    <p class="profile-role" id="sidebar-role">Owner, Solopreneur</p>
+                    <a href="#" style="font-size:0.7rem; color:var(--color-rose); display:none;" id="logout-btn" onclick="logoutCloud()">Sign Out</a>
                 </div>
             </div>
         </aside>
 
-        <!-- Main Workspace Frame -->
         <main class="app-viewport">
-            
-            <!-- Top Utility Bar -->
             <header class="top-bar">
-                <div class="top-bar-title" id="page-title">Dashboard Summary</div>
+                <div class="top-bar-title" id="page-title">Dashboard Overview</div>
+                
+                <div class="mobile-brand-title">
+                    <div class="brand-logo-icon" style="width:24px; height:24px; font-size:0.8rem;">Z</div>
+                    <span>ZenInvoice <span style="font-size: 0.6rem; color: var(--text-secondary); text-transform: uppercase; font-weight: 600;">by Sanyam Kalmani</span></span>
+                </div>
                 
                 <div class="top-bar-actions">
-                    <button class="theme-toggle" id="theme-btn" onclick="toggleTheme()" aria-label="Toggle Theme">
-                        <svg id="sun-icon" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" style="display:none;"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
-                        <svg id="moon-icon" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                    </button>
-                    <button class="btn btn-secondary" onclick="startTour()">⚡ Quick Tour</button>
-                    <button class="btn btn-primary" onclick="triggerNewInvoiceView()">➕ New Invoice</button>
+                    <button class="theme-toggle" onclick="toggleTheme()"><svg id="moon-icon" viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+                    <button class="btn btn-primary" onclick="triggerNewInvoiceView()">➕ New</button>
                 </div>
             </header>
 
-            <!-- Dynamic Views Frame -->
             <div class="view-frame">
-
-                <!-- 1. DASHBOARD VIEW -->
                 <section class="view-section active" id="view-dashboard">
                     <div class="dashboard-kpis">
-                        <div class="kpi-card" id="tour-kpi-outstanding">
-                            <div>
-                                <div class="kpi-label">Outstanding Invoices</div>
-                                <div class="kpi-value" id="kpi-outstanding">₹0.00</div>
-                            </div>
-                            <div class="kpi-subtext">
-                                <span class="kpi-trend-down" id="kpi-unpaid-count">0 unpaid</span> &bull; Needs tracking
-                            </div>
-                        </div>
-
-                        <div class="kpi-card">
-                            <div>
-                                <div class="kpi-label">Collected This Month</div>
-                                <div class="kpi-value" id="kpi-collected">₹0.00</div>
-                            </div>
-                            <div class="kpi-subtext">
-                                <span class="kpi-trend-up">&uarr; 100%</span> collected safely
-                            </div>
-                        </div>
-
-                        <div class="kpi-card">
-                            <div>
-                                <div class="kpi-label">Overdue Debt</div>
-                                <div class="kpi-value" id="kpi-overdue" style="color: var(--color-rose);">₹0.00</div>
-                            </div>
-                            <div class="kpi-subtext">
-                                <span class="kpi-trend-down" id="kpi-overdue-count">0 items</span> &bull; Action required
-                            </div>
-                        </div>
-
-                        <div class="kpi-card" id="tour-kpi-profit">
-                            <div>
-                                <div class="kpi-label">Net Profit</div>
-                                <div class="kpi-value" id="kpi-profit" style="color: var(--color-emerald);">₹0.00</div>
-                            </div>
-                            <div class="kpi-subtext">
-                                <span class="kpi-trend-up" id="kpi-profit-margin">0% margin</span> collected vs spent
-                            </div>
-                        </div>
+                        <div class="kpi-card"><div><div class="kpi-label">Outstanding</div><div class="kpi-value" id="kpi-outstanding">₹0.00</div></div></div>
+                        <div class="kpi-card"><div><div class="kpi-label">Collected</div><div class="kpi-value" id="kpi-collected" style="color:var(--color-emerald);">₹0.00</div></div></div>
+                        <div class="kpi-card"><div><div class="kpi-label">Expenses</div><div class="kpi-value" id="kpi-expenses" style="color: var(--color-rose);">₹0.00</div></div></div>
+                        <div class="kpi-card"><div><div class="kpi-label">Net Profit</div><div class="kpi-value" id="kpi-profit">₹0.00</div></div></div>
                     </div>
-
+                    
                     <div class="conversational-box">
                         <div class="box-emoji">👋</div>
                         <div class="conversational-text">
-                            <h4 id="conversational-greeting">Hello, Sanyam!</h4>
-                            <p id="conversational-message">Great news! You don't have any accounting headaches today. You've collected most of your money.</p>
-                        </div>
-                        <div class="conversational-actions" id="conversational-buttons">
-                        </div>
-                    </div>
-
-                    <div class="dashboard-grid">
-                        <div class="grid-card">
-                            <div class="grid-card-title">
-                                <span>Income Flow (Last 5 Invoices)</span>
-                                <span style="font-size:0.85rem; font-weight:normal; color:var(--text-secondary);">Invoice progression</span>
-                            </div>
-                            <div class="chart-wrapper">
-                                <canvas id="dashboard-canvas-chart" class="chart-canvas"></canvas>
-                            </div>
-                        </div>
-
-                        <div class="grid-card" id="tour-kpi-chase">
-                            <div class="grid-card-title">Chase Payment</div>
-                            <div class="mini-invoice-list" id="mini-overdue-list">
-                            </div>
+                            <h4 id="conversational-greeting">Hello!</h4>
+                            <p id="conversational-message">Welcome to your clean dashboard. Create your first invoice or add a client to get started.</p>
                         </div>
                     </div>
                 </section>
 
-                <!-- 2. INVOICES DIRECTORY & BUILDER VIEW -->
                 <section class="view-section" id="view-invoices">
                     <div class="invoices-header-actions">
                         <div class="filter-pills" id="invoice-sub-tabs">
-                            <button class="filter-pill active" onclick="setInvoiceSubView('list')">All Invoices</button>
-                            <button class="filter-pill" id="tour-nav-builder" onclick="setInvoiceSubView('builder')">➕ Create Invoices</button>
-                            <button class="filter-pill" onclick="setInvoiceSubView('templates')">🔁 Recurring Templates</button>
-                        </div>
-
-                        <div class="search-filters-bar" id="invoice-list-filters">
-                            <div class="search-input-wrapper">
-                                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                <input type="text" class="search-field" id="search-invoice-input" placeholder="Search client, status, amount (e.g. 'Unpaid Acme' or '₹3300')..." oninput="filterInvoiceTable()">
-                            </div>
-                            <div class="filter-pills">
-                                <button class="filter-pill active" id="pill-all" onclick="filterByStatus('All')">All</button>
-                                <button class="filter-pill" id="pill-unpaid" onclick="filterByStatus('Unpaid')">Unpaid</button>
-                                <button class="filter-pill" id="pill-paid" onclick="filterByStatus('Paid')">Paid</button>
-                            </div>
-                            <button class="btn btn-secondary" onclick="exportInvoicesToCSV()" style="font-size:0.85rem; padding:0.5rem 1rem;">📥 Export Invoices</button>
+                            <button class="filter-pill active" onclick="setInvoiceSubView('list')">Directory</button>
+                            <button class="filter-pill" onclick="setInvoiceSubView('builder')">➕ Build Invoice</button>
                         </div>
                     </div>
 
                     <div id="invoice-list-subview" class="invoice-table-card">
                         <table class="invoice-table">
-                            <thead>
-                                <tr>
-                                    <th>Invoice ID</th>
-                                    <th>Client</th>
-                                    <th>Issue Date</th>
-                                    <th>Due Date</th>
-                                    <th>Total Amount</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="invoice-tbody">
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div id="invoice-templates-subview" class="invoice-table-card" style="display:none;">
-                        <div style="padding: 1.5rem; background-color: var(--bg-primary); border-bottom: 1px solid var(--color-border); display: flex; justify-content: space-between; align-items: center;">
-                            <div>
-                                <h4 style="font-family: var(--font-heading); font-size:1rem; font-weight:700;">Saved Retainer Blueprints</h4>
-                                <p style="font-size:0.8rem; color:var(--text-secondary); margin:0;">Instantly generate active monthly invoices from standard templates in one click.</p>
-                            </div>
-                        </div>
-                        <table class="invoice-table">
-                            <thead>
-                                <tr>
-                                    <th>Template Name</th>
-                                    <th>Client Name</th>
-                                    <th>Line Items Details</th>
-                                    <th>Base Subtotal</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="templates-tbody">
-                            </tbody>
+                            <thead><tr><th>ID</th><th>Client</th><th>Issue Date</th><th>Total</th><th>Status</th><th>Actions</th></tr></thead>
+                            <tbody id="invoice-tbody"></tbody>
                         </table>
                     </div>
 
                     <div id="invoice-builder-subview" class="builder-layout" style="display:none;">
                         <div class="builder-form-card">
-                            <h3 class="grid-card-title" style="margin-bottom:1rem;">Invoice Blueprint</h3>
-                            <form id="invoice-blueprint-form" onsubmit="event.preventDefault();">
+                            <h3 class="grid-card-title" style="margin-bottom: 1rem;">Invoice Blueprint <span id="draft-badge" style="font-size:0.7rem; color:var(--text-muted); font-weight:normal; margin-left:1rem; display:none;">Auto-saving draft...</span></h3>
+                            
+                            <form id="invoice-blueprint-form">
                                 <div class="form-group-row">
+                                    <div class="form-group"><label>Invoice No.</label><input type="text" class="form-control" id="inv-id-input" oninput="updateLiveInvoice()"></div>
                                     <div class="form-group">
-                                        <label for="inv-id-input">Invoice Number</label>
-                                        <input type="text" class="form-control" id="inv-id-input" oninput="updateLiveInvoice()" required>
-                                    </div>
-                                    <div class="form-group">
-                                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                                            <label for="client-select">Choose Client Profile</label>
-                                            <button type="button" class="btn btn-secondary" style="padding:0.2rem 0.5rem; font-size:0.75rem;" onclick="openAddClientModal()">➕ Add Client</button>
+                                        <div style="display:flex; justify-content:space-between;">
+                                            <label>Client</label>
+                                            <a href="#" style="font-size:0.75rem;" onclick="openAddClientModal()">+ Add New</a>
                                         </div>
-                                        <select class="form-control" id="client-select" onchange="loadSelectedClient()">
-                                        </select>
+                                        <select class="form-control" id="client-select" onchange="loadSelectedClient()"></select>
                                     </div>
                                 </div>
-
                                 <div class="form-group-row">
-                                    <div class="form-group">
-                                        <label for="issue-date-input">Issue Date</label>
-                                        <input type="date" class="form-control" id="issue-date-input" onchange="updateLiveInvoice()" required>
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="due-date-input">Due Date</label>
-                                        <input type="date" class="form-control" id="due-date-input" onchange="updateLiveInvoice()" required>
-                                    </div>
+                                    <div class="form-group"><label>Issue Date</label><input type="date" class="form-control" id="issue-date-input" onchange="updateLiveInvoice()"></div>
+                                    <div class="form-group"><label>Due Date</label><input type="date" class="form-control" id="due-date-input" onchange="updateLiveInvoice()"></div>
                                 </div>
-
-                                <div class="form-group" style="margin-top:-0.5rem; margin-bottom:1.25rem;">
-                                    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; font-size:0.85rem; font-weight:600; color:var(--text-secondary);">
-                                        <input type="checkbox" id="gst-billing-toggle" onchange="toggleGstBilling(this.checked)" style="width:16px; height:16px;">
-                                        Enable GST Billing (Splits CGST & SGST)
-                                    </label>
-                                </div>
-
-                                <div class="form-group">
-                                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                        <label style="margin-bottom:0;">Add Template Presets (One-Click Populate)</label>
-                                        <button type="button" class="btn btn-secondary" style="padding:0.2rem 0.5rem; font-size:0.75rem;" onclick="openManagePresetsModal()">⚙️ Manage Presets</button>
-                                    </div>
-                                    <div class="preset-chip-list" id="presets-container">
-                                    </div>
-                                </div>
-
-                                <div class="line-items-section-title">
-                                    <span>Line Items</span>
-                                    <button class="btn btn-secondary" style="padding:0.3rem 0.7rem; font-size:0.8rem;" onclick="addNewLineItemInput()">➕ Add Line</button>
-                                </div>
-
-                                <div id="builder-items-container">
-                                </div>
-
+                                
+                                <div class="line-items-section-title"><span>Line Items</span><button type="button" class="btn btn-secondary" style="padding:0.3rem 0.6rem; font-size: 0.8rem;" onclick="addNewLineItemInput()">➕ Add Row</button></div>
+                                
+                                <div id="builder-items-container"></div>
+                                
                                 <div class="form-group-row" style="margin-top:1.5rem;">
-                                    <div class="form-group">
-                                        <label for="tax-rate-input">Tax Rate (%)</label>
-                                        <input type="number" class="form-control" id="tax-rate-input" value="0" min="0" oninput="updateLiveInvoice()">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="discount-rate-input">Discount Rate (%)</label>
-                                        <input type="number" class="form-control" id="discount-rate-input" value="0" min="0" oninput="updateLiveInvoice()">
-                                    </div>
+                                    <div class="form-group"><label>Tax Rate (%)</label><input type="number" class="form-control" id="tax-rate-input" value="0" oninput="updateLiveInvoice()"></div>
+                                    <div class="form-group"><label>Discount (%)</label><input type="number" class="form-control" id="discount-rate-input" value="0" oninput="updateLiveInvoice()"></div>
                                 </div>
-
-                                <div class="form-group">
-                                    <label for="notes-input">Terms / Payment Notes</label>
-                                    <textarea class="form-control" id="notes-input" rows="2" placeholder="Thank you for your business! Payment details: Bank Routing XYZ..." oninput="updateLiveInvoice()"></textarea>
+                                
+                                <div class="form-group desktop-actions" style="margin-top:1rem; display:flex; gap:1rem;">
+                                    <button type="button" class="btn btn-success" style="flex:1;" onclick="saveGeneratedInvoice('Sent')">🚀 Lock & Mark Sent</button>
+                                    <button type="button" class="btn btn-secondary" style="flex:1;" onclick="saveGeneratedInvoice('Draft')">💾 Save Draft</button>
                                 </div>
-
-                                <div class="form-group" style="margin-top:1.5rem; display:flex; flex-direction:row; gap:1rem;">
-                                    <button class="btn btn-success" style="flex: 1;" onclick="saveGeneratedInvoice('Sent')">🚀 Lock & Mark Sent</button>
-                                    <button class="btn btn-secondary" style="flex: 1;" onclick="saveGeneratedInvoice('Draft')">💾 Save Draft</button>
+                                
+                                <div class="mobile-sticky-actions">
+                                    <button type="button" class="btn btn-success" style="flex:1; padding:0.8rem;" onclick="saveGeneratedInvoice('Sent')">🚀 Send</button>
+                                    <button type="button" class="btn btn-secondary" style="flex:1; padding:0.8rem;" onclick="saveGeneratedInvoice('Draft')">💾 Draft</button>
                                 </div>
-                                <button type="button" class="btn btn-secondary" style="width:100%; margin-top: 0.5rem; border-color: var(--color-brand); color: var(--color-brand); font-weight: 700;" onclick="saveAsRecurringTemplate()">
-                                    🔁 Save as Recurring Retainer Template
-                                </button>
                             </form>
                         </div>
 
-                        <div class="builder-preview-wrapper" id="tour-invoice-preview">
+                        <div class="builder-preview-wrapper">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
-                                <span style="font-size:0.85rem; font-weight:700; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.5px;">Live A4 Preview (Print Ready)</span>
-                                <button class="btn btn-secondary" style="padding:0.3rem 0.7rem; font-size:0.8rem;" onclick="window.print()">🖨️ Print / Save PDF</button>
+                                <span style="font-weight:700; font-size: 0.85rem; text-transform: uppercase;">Live A4 Preview</span>
+                                <button class="btn btn-primary" style="padding:0.3rem 0.7rem; font-size:0.8rem;" onclick="downloadPDF()">📥 Download PDF</button>
                             </div>
-
-                            <div class="theme-selector-bar">
-                                <span class="theme-selector-label">Invoice Theme:</span>
-                                <button type="button" class="theme-badge active" id="theme-btn-classic" onclick="setInvoiceTheme('classic')">Classic</button>
-                                <button type="button" class="theme-badge" id="theme-btn-minimalist" onclick="setInvoiceTheme('minimalist')">Minimalist</button>
-                                <button type="button" class="theme-badge" id="theme-btn-creative" onclick="setInvoiceTheme('creative')">Creative</button>
-                            </div>
-
-                            <div class="a4-invoice-preview theme-classic" id="a4-document">
+                            
+                            <div class="a4-invoice-preview" id="a4-document">
                                 <div class="a4-header">
                                     <div class="a4-logo-area">
-                                        <span class="a4-logo-title editable-field" id="a4-my-company" title="Click to edit your company title">My Freelance Studio</span>
-                                        <span class="a4-logo-subtitle">INVOICE DOCUMENT</span>
-                                        <span id="a4-seller-gstin" style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem; font-weight: 600; display: none;"></span>
+                                        <img id="a4-custom-logo" style="max-height: 50px; max-width: 150px; margin-bottom: 10px; display: none;">
+                                        <span class="a4-logo-title" id="a4-my-company">My Company</span>
+                                        <span class="a4-logo-subtitle" id="a4-company-subtitle" style="font-size: 0.75rem; color: #64748b; letter-spacing: 1px;">INVOICE</span>
                                     </div>
-                                    <div class="a4-title-tag">
-                                        <h2>Invoice</h2>
-                                        <p id="a4-inv-id">INV-2026-XXX</p>
-                                    </div>
+                                    <div class="a4-title-tag"><h2>Invoice</h2><p id="a4-inv-id"></p></div>
                                 </div>
-
                                 <div class="a4-meta-grid">
-                                    <div class="a4-meta-block">
-                                        <h5>Billed To</h5>
-                                        <p class="client-name" id="a4-client-name">Select client...</p>
-                                        <p id="a4-client-email"></p>
-                                        <p id="a4-client-phone" style="font-size: 0.8rem; color: #64748b; margin-top: 0.1rem;"></p>
-                                        <p id="a4-client-gstin" style="font-size: 0.8rem; color: #64748b; margin-top: 0.1rem; font-weight: 600; display: none;"></p>
-                                        <p id="a4-client-address"></p>
-                                    </div>
-                                    <div class="a4-meta-block" style="text-align: right;">
-                                        <div>
-                                            <h5>Date Issued</h5>
-                                            <p id="a4-date-issued">May 27, 2026</p>
-                                        </div>
-                                        <div style="margin-top: 1rem;">
-                                            <h5>Payment Due</h5>
-                                            <p id="a4-date-due" style="font-weight: 700;">June 10, 2026</p>
-                                        </div>
-                                    </div>
+                                    <div class="a4-meta-block"><h5>Billed To</h5><p class="client-name" id="a4-client-name">Select Client...</p><p id="a4-client-email"></p></div>
+                                    <div class="a4-meta-block" style="text-align: right;"><div><h5>Date</h5><p id="a4-date-issued"></p></div><div style="margin-top:1rem;"><h5>Due</h5><p id="a4-date-due"></p></div></div>
                                 </div>
-
                                 <table class="a4-items-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Description</th>
-                                            <th style="width: 80px; text-align: center;" class="hsn-col">HSN</th>
-                                            <th style="width: 80px; text-align: center;">Qty</th>
-                                            <th style="width: 100px; text-align: right;">Unit Price</th>
-                                            <th style="width: 120px; text-align: right;">Amount</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="a4-items-tbody">
-                                    </tbody>
+                                    <thead><tr><th>Description</th><th style="text-align:center;">Qty</th><th style="text-align:right;">Price</th><th style="text-align:right;">Amount</th></tr></thead>
+                                    <tbody id="a4-items-tbody"></tbody>
                                 </table>
-
                                 <div class="a4-totals-area">
                                     <table class="a4-totals-table">
-                                        <tr>
-                                            <td>Subtotal</td>
-                                            <td id="a4-subtotal">₹0.00</td>
-                                        </tr>
-                                        <tr id="a4-row-tax">
-                                            <td>Tax (<span id="a4-tax-rate">0</span>%)</td>
-                                            <td id="a4-tax-amount">₹0.00</td>
-                                        </tr>
-                                        <tr id="a4-row-cgst" style="display:none;">
-                                            <td>CGST (<span id="a4-cgst-rate">0</span>%)</td>
-                                            <td id="a4-cgst-amount">₹0.00</td>
-                                        </tr>
-                                        <tr id="a4-row-sgst" style="display:none;">
-                                            <td>SGST (<span id="a4-sgst-rate">0</span>%)</td>
-                                            <td id="a4-sgst-amount">₹0.00</td>
-                                        </tr>
-                                        <tr id="a4-row-discount" style="display:none;">
-                                            <td>Discount (<span id="a4-discount-rate">0</span>%)</td>
-                                            <td id="a4-discount-amount">-₹0.00</td>
-                                        </tr>
-                                        <tr class="grand-total">
-                                            <td>Total Due</td>
-                                            <td id="a4-total">₹0.00</td>
-                                        </tr>
+                                        <tr><td>Subtotal</td><td id="a4-subtotal"></td></tr>
+                                        <tr id="a4-row-tax"><td>Tax</td><td id="a4-tax-amount"></td></tr>
+                                        <tr id="a4-row-discount"><td>Discount</td><td id="a4-discount-amount"></td></tr>
+                                        <tr class="grand-total"><td>Total Due</td><td id="a4-total"></td></tr>
                                     </table>
-                                </div>
-
-                                <div class="a4-footer">
-                                    <p id="a4-notes">Thank you for your business!</p>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </section>
 
-                <!-- 3. EXPENSES TRACKER HUB VIEW -->
                 <section class="view-section" id="view-expenses">
-                    <div class="expenses-dashboard">
-                        <div class="expense-form-card">
-                            <h3 class="grid-card-title" style="margin-bottom:0.5rem;">Log New Expense</h3>
-                            <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:1.5rem;">Keep track of your overheads to view real-time net profit margins.</p>
-                            
-                            <form id="expense-log-form" onsubmit="event.preventDefault(); saveNewExpense();">
-                                <div class="form-group">
-                                    <label>What was this for? (Description)</label>
-                                    <input type="text" class="form-control" id="exp-desc" placeholder="e.g. AWS Cloud Hosting Subscription" required>
-                                </div>
-                                <div class="form-group-row">
-                                    <div class="form-group">
-                                        <label>Amount (₹)</label>
-                                        <input type="number" class="form-control" id="exp-amount" min="1" placeholder="e.g. 5000" required>
-                                    </div>
-                                    <div class="form-group">
-                                        <label>Category</label>
-                                        <select class="form-control" id="exp-category" required>
-                                            <option value="Rent">Rent & Workspace</option>
-                                            <option value="Software">Software & Servers</option>
-                                            <option value="Utilities">Utilities & Wifi</option>
-                                            <option value="Marketing">Marketing & Ads</option>
-                                            <option value="Freelancers">Freelancers & contractors</option>
-                                            <option value="Other">Other Miscellaneous</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div class="form-group">
-                                    <label>Expense Date</label>
-                                    <input type="date" class="form-control" id="exp-date" required>
-                                </div>
-                                
-                                <button type="submit" class="btn btn-primary" style="width:100%; margin-top:1rem; padding:0.8rem;">
-                                    ➕ Log Expense Receipt
-                                </button>
-                            </form>
-                        </div>
-
-                        <div class="expense-list-card">
-                            <div class="expense-summary-strip">
-                                <div class="expense-summary-card">
-                                    <div class="expense-summary-label">Collected Revenue</div>
-                                    <div class="expense-summary-value" id="exp-summary-collected" style="color: var(--color-emerald);">₹0.00</div>
-                                </div>
-                                <div class="expense-summary-card">
-                                    <div class="expense-summary-label">Total Expenses</div>
-                                    <div class="expense-summary-value" id="exp-summary-total" style="color: var(--color-rose);">₹0.00</div>
-                                </div>
-                                <div class="expense-summary-card">
-                                    <div class="expense-summary-label">Net Profit</div>
-                                    <div class="expense-summary-value" id="exp-summary-profit" style="color: var(--color-brand);">₹0.00</div>
-                                </div>
+                    <div class="grid-card" style="max-width: 600px; margin: 0 auto;">
+                        <h3 class="grid-card-title">Log Expense</h3>
+                        <form id="expense-log-form" onsubmit="event.preventDefault(); saveNewExpense();">
+                            <div class="form-group"><label>Description</label><input type="text" class="form-control" id="exp-desc" required></div>
+                            <div class="form-group-row">
+                                <div class="form-group"><label>Amount</label><input type="number" class="form-control" id="exp-amount" required></div>
+                                <div class="form-group"><label>Date</label><input type="date" class="form-control" id="exp-date" required></div>
                             </div>
-                            
-                            <div class="grid-card-title" style="display:flex; justify-content:space-between; align-items:center;">
-                                <span>Expense History Log</span>
-                                <button type="button" class="btn btn-secondary" onclick="exportExpensesToCSV()" style="padding:0.4rem 0.8rem; font-size:0.75rem;">
-                                    📥 Export Expenses (CSV)
-                                </button>
-                            </div>
-                            
-                            <div class="invoice-table-card" style="margin-top:1rem; max-height: 250px; overflow-y: auto;">
-                                <table class="invoice-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Date</th>
-                                            <th>Description</th>
-                                            <th>Category</th>
-                                            <th>Amount</th>
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="expenses-tbody">
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
+                            <button type="submit" class="btn btn-primary" style="width:100%;">➕ Save Expense</button>
+                        </form>
+                        
+                        <h4 style="margin-top: 2rem; margin-bottom: 1rem;">Recent Expenses</h4>
+                        <table class="invoice-table">
+                            <thead><tr><th>Date</th><th>Desc</th><th>Amt</th><th>Del</th></tr></thead>
+                            <tbody id="expenses-tbody"></tbody>
+                        </table>
                     </div>
                 </section>
             </div>
         </main>
     </div>
 
-    <!-- VISUAL ONBOARDING SPOTLIGHT MODAL (GUIDED TOUR) -->
-    <div class="tour-overlay" id="tour-overlay-modal">
+    <div class="tour-overlay" id="add-client-modal">
         <div class="tour-card">
-            <div class="tour-header">
-                <div class="brand-section" style="margin-bottom:0;">
-                    <div class="brand-logo-icon" style="width:28px; height:28px; font-size:0.9rem;">Z</div>
-                    <span class="brand-name" style="font-size:1rem; -webkit-text-fill-color: var(--text-primary);">ZenInvoice Tour</span>
-                </div>
-                <span class="tour-step-indicator" id="tour-step-tag">Step 1 of 3</span>
-            </div>
-            
-            <div class="tour-illustration" id="tour-icon">🎯</div>
-            <h3 class="tour-title" id="tour-title">Simplify Your Accounting</h3>
-            <p class="tour-description" id="tour-desc">Welcome to ZenInvoice! Let's take a quick 1-minute visual walkthrough to see how easy invoicing and reconciliation can be.</p>
-            
-            <div class="tour-actions">
-                <button class="tour-skip" onclick="closeTour()">Skip Tour</button>
-                <button class="btn btn-primary" id="tour-next-btn" onclick="nextTourStep()">Let's Go! &rarr;</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Toast alerts container -->
-    <div class="toast-container" id="toast-wrapper"></div>
-
-    <!-- SETTINGS MODAL -->
-    <div class="tour-overlay" id="settings-modal" style="display:none;">
-        <div class="tour-card" style="max-width: 450px;">
-            <h3 class="grid-card-title">Business Profile Settings</h3>
-            <form id="settings-form" onsubmit="event.preventDefault(); saveSettings();" style="margin-top: 1rem;">
-                <div class="form-group">
-                    <label>Your Name</label>
-                    <input type="text" class="form-control" id="settings-name-input" required>
-                </div>
-                <div class="form-group">
-                    <label>Your Role</label>
-                    <input type="text" class="form-control" id="settings-role-input" required>
-                </div>
-                <div class="form-group">
-                    <label>Company Name</label>
-                    <input type="text" class="form-control" id="settings-company-input" required>
-                </div>
-                <div class="form-group">
-                    <label>Company Subtitle (e.g. INVOICE DOCUMENT)</label>
-                    <input type="text" class="form-control" id="settings-subtitle-input" required>
-                </div>
-                <div class="form-group-row">
-                    <div class="form-group">
-                        <label>Seller GSTIN (Optional)</label>
-                        <input type="text" class="form-control" id="settings-gstin-input" placeholder="e.g. 29AAAAA0000A1Z0">
-                    </div>
-                    <div class="form-group">
-                        <label>Seller State</label>
-                        <select class="form-control" id="settings-state-input">
-                            <option value="Karnataka">Karnataka</option>
-                            <option value="Maharashtra">Maharashtra</option>
-                            <option value="Delhi">Delhi</option>
-                            <option value="Tamil Nadu">Tamil Nadu</option>
-                            <option value="Telangana">Telangana</option>
-                            <option value="Uttar Pradesh">Uttar Pradesh</option>
-                            <option value="Other">Other State</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Ownership & Danger Zone -->
-                <div style="margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--color-border);">
-                    <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1.5rem;"><strong>Software Ownership:</strong> ZenInvoice is proudly owned, designed, and developed by Sanyam Kalmani.</p>
-                    
-                    <h4 style="color: var(--color-rose); margin-bottom: 0.5rem; font-size: 0.9rem;">Danger Zone</h4>
-                    <div id="reset-step-1">
-                        <button type="button" class="btn" style="background-color: rgba(244,63,94,0.1); color: var(--color-rose); width: 100%; border: 1px solid var(--color-rose);" onclick="initiateReset()">⚠️ Factory Reset App</button>
-                    </div>
-                    
-                    <div id="reset-step-2" style="display: none; background-color: rgba(244,63,94,0.05); padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--color-rose);">
-                        <label style="font-size: 0.8rem; color: var(--color-rose); font-weight: 700;">Type "DELETE" to confirm wipe:</label>
-                        <input type="text" id="reset-confirm-input" class="form-control" style="margin-top: 0.5rem; margin-bottom: 0.5rem; border-color: var(--color-rose);">
-                        <div style="display: flex; gap: 0.5rem;">
-                            <button type="button" class="btn btn-secondary" style="flex: 1;" onclick="cancelReset()">Cancel</button>
-                            <button type="button" class="btn" style="flex: 1; background-color: var(--color-rose); color: white;" onclick="executeReset()">Permanently Delete</button>
-                        </div>
-                    </div>
-                </div>
-
+            <h3 class="grid-card-title">Add Client</h3>
+            <form onsubmit="event.preventDefault(); saveNewClient();">
+                <div class="form-group"><label>Business Name</label><input type="text" class="form-control" id="new-client-name" required></div>
+                <div class="form-group"><label>Email</label><input type="email" class="form-control" id="new-client-email" required></div>
                 <div class="tour-actions" style="margin-top: 1.5rem;">
-                    <button type="button" class="tour-skip" onclick="closeSettingsModal()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Settings</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- ADD CLIENT MODAL -->
-    <div class="tour-overlay" id="add-client-modal" style="display:none;">
-        <div class="tour-card" style="max-width: 450px;">
-            <h3 class="grid-card-title">Add New Client</h3>
-            <form id="add-client-form" onsubmit="event.preventDefault(); saveNewClient();" style="margin-top: 1rem;">
-                <div class="form-group">
-                    <label>Client Business Name</label>
-                    <input type="text" class="form-control" id="new-client-name" required>
-                </div>
-                <div class="form-group">
-                    <label>Billing Email</label>
-                    <input type="email" class="form-control" id="new-client-email" required>
-                </div>
-                <div class="form-group">
-                    <label>Phone Number (with Country Code e.g. +919876543210)</label>
-                    <input type="tel" class="form-control" id="new-client-phone" required placeholder="e.g. +91 98765 43210">
-                </div>
-                <div class="form-group">
-                    <label>Client GSTIN (Optional)</label>
-                    <input type="text" class="form-control" id="new-client-gstin" placeholder="e.g. 29AAAAA1111A1Z1">
-                </div>
-                <div class="form-group">
-                    <label>Business Address</label>
-                    <textarea class="form-control" id="new-client-address" rows="3" required></textarea>
-                </div>
-                <div class="tour-actions" style="margin-top: 1.5rem;">
-                    <button type="button" class="tour-skip" onclick="closeAddClientModal()">Cancel</button>
+                    <button type="button" class="tour-skip" onclick="document.getElementById('add-client-modal').style.display='none'">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Client</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <!-- MANAGE PRESETS MODAL -->
-    <div class="tour-overlay" id="manage-presets-modal" style="display:none;">
-        <div class="tour-card" style="max-width: 500px; display: flex; flex-direction: column; max-height: 85vh;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                <h3 class="grid-card-title" style="margin-bottom: 0;">Manage Item Presets</h3>
-                <button type="button" class="btn-icon" onclick="closeManagePresetsModal()" style="border:none; background:none; cursor:pointer; color:var(--text-secondary); font-size:1.5rem; line-height:1;">&times;</button>
-            </div>
-            <p style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:1rem;">Add standard items & services you sell. Select them in one-click when creating invoices.</p>
-            
-            <form id="add-preset-form" onsubmit="event.preventDefault(); saveNewPreset();" style="border: 1px dashed var(--color-border); padding: 1rem; border-radius: var(--radius-md); background: var(--bg-primary); margin-bottom: 1rem;">
-                <h4 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 0.75rem; color: var(--text-primary);">➕ Add New Item Preset</h4>
-                <div class="form-group" style="margin-bottom: 0.75rem;">
-                    <label style="font-size: 0.75rem;">Item Description / Name</label>
-                    <input type="text" class="form-control" id="new-preset-description" placeholder="e.g. Graphic Design Consultancy" style="padding: 0.4rem 0.6rem; font-size: 0.85rem;" required>
+    <div class="tour-overlay" id="settings-modal">
+        <div class="tour-card">
+            <h3 class="grid-card-title">Profile & Preferences</h3>
+            <form onsubmit="event.preventDefault(); saveSettings();">
+                
+                <h5 style="margin-top:1rem; margin-bottom:0.5rem; color:var(--color-brand);">Brand & Visuals</h5>
+                <div class="form-group">
+                    <label>Upload Custom Logo (Optional)</label>
+                    <input type="file" id="settings-logo-input" accept="image/*" class="form-control" style="font-size:0.8rem; padding: 0.4rem;">
                 </div>
-                <div class="form-group-row" style="margin-bottom: 0; gap: 0.75rem;">
-                    <div class="form-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 0.75rem;">Default Price (₹)</label>
-                        <input type="number" class="form-control" id="new-preset-price" min="0" placeholder="e.g. 15000" style="padding: 0.4rem 0.6rem; font-size: 0.85rem;" required>
+                <div class="form-group"><label>Company Name</label><input type="text" class="form-control" id="settings-company-input" required></div>
+                
+                <h5 style="margin-top:1.5rem; margin-bottom:0.5rem; color:var(--color-brand);">Preferences</h5>
+                <div class="form-group-row">
+                    <div class="form-group">
+                        <label>Currency Symbol</label>
+                        <select id="settings-currency-input" class="form-control">
+                            <option value="₹">₹ (INR)</option>
+                            <option value="$">$ (USD)</option>
+                            <option value="€">€ (EUR)</option>
+                            <option value="£">£ (GBP)</option>
+                        </select>
                     </div>
-                    <div class="form-group" style="margin-bottom: 0; flex: 1;">
-                        <label style="font-size: 0.75rem;">HSN / SAC Code (Optional)</label>
-                        <input type="text" class="form-control" id="new-preset-hsn" placeholder="e.g. 998311" style="padding: 0.4rem 0.6rem; font-size: 0.85rem;">
+                    <div class="form-group">
+                        <label>Invoice Prefix</label>
+                        <input type="text" class="form-control" id="settings-prefix-input" placeholder="INV-2026-">
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 0.75rem; padding: 0.5rem; font-size: 0.85rem;">
-                    Add to Presets List
-                </button>
+
+                <div style="margin-top: 2rem; border-top: 1px solid var(--color-border); padding-top: 1rem;">
+                    <p style="font-size: 0.8rem; color: var(--text-secondary);"><strong>Ownership:</strong> ZenInvoice is proudly owned, designed, and developed by Sanyam Kalmani.</p>
+                    
+                    <h4 style="color: var(--color-rose); margin-top: 1.5rem; margin-bottom: 0.5rem; font-size: 0.9rem;">Danger Zone</h4>
+                    <div id="reset-step-1">
+                        <button type="button" class="btn" style="background: rgba(244,63,94,0.1); color: var(--color-rose); width: 100%; border: 1px solid var(--color-rose);" onclick="document.getElementById('reset-step-1').style.display='none'; document.getElementById('reset-step-2').style.display='block';">⚠️ Factory Reset Data</button>
+                    </div>
+                    <div id="reset-step-2" style="display: none; background: rgba(244,63,94,0.05); padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--color-rose);">
+                        <label style="font-size: 0.8rem; color: var(--color-rose); font-weight: 700;">Type "DELETE" to wipe all data:</label>
+                        <input type="text" id="reset-confirm-input" class="form-control" style="margin-top: 0.5rem; margin-bottom: 0.5rem; border-color: var(--color-rose);">
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button type="button" class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('reset-step-2').style.display='none'; document.getElementById('reset-step-1').style.display='block';">Cancel</button>
+                            <button type="button" class="btn" style="flex: 1; background: var(--color-rose); color: white;" onclick="executeFactoryReset()">Wipe Everything</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="tour-actions" style="margin-top: 1.5rem;">
+                    <button type="button" class="tour-skip" onclick="document.getElementById('settings-modal').style.display='none'">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Settings</button>
+                </div>
             </form>
-
-            <div style="flex: 1; overflow-y: auto; padding-right: 0.25rem; border-top: 1px solid var(--color-border); padding-top: 1rem; margin-bottom: 0.5rem;">
-                <h4 style="font-size: 0.85rem; font-weight: 700; margin-bottom: 0.5rem; color: var(--text-primary);">Current Preset Items</h4>
-                <div id="manage-presets-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
-                </div>
-            </div>
-
-            <div class="tour-actions" style="margin-top: 0.5rem; border-top: 1px solid var(--color-border); padding-top: 0.75rem;">
-                <button type="button" class="btn btn-secondary" onclick="closeManagePresetsModal()" style="width: 100%; padding: 0.6rem; margin: 0;">Done & Close</button>
-            </div>
         </div>
     </div>
+    
+    <div class="toast-container" id="toast-wrapper"></div>
 
-    <!-- Firebase Cloud Infrastructure -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getFirestore } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
-        import { getAuth } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-
+    <script>
+        // --- 1. FIREBASE CLOUD SETUP ---
         const firebaseConfig = {
             apiKey: "AIzaSyA7DdCB-j94VP4WqQHZPp4bhx_MqyipsAU",
             authDomain: "zeninvoice-a0121.firebaseapp.com",
             projectId: "zeninvoice-a0121",
-            storageBucket: "zeninvoice-a0121.firebasestorage.app",
-            messagingSenderId: "612174742931",
-            appId: "1:612174742931:web:f223d920e50a2b48389466",
-            measurementId: "G-W643FQBR09"
+            storageBucket: "zeninvoice-a0121.firebasestorage.app"
         };
+        firebase.initializeApp(firebaseConfig);
+        const cloudDb = firebase.firestore();
+        const cloudAuth = firebase.auth();
+        
+        let isCloudSynced = false;
+        
+        // Wait for Auth State
+        cloudAuth.onAuthStateChanged(user => {
+            if (user) {
+                document.getElementById('auth-screen').style.display = 'none';
+                document.getElementById('logout-btn').style.display = 'block';
+                isCloudSynced = true;
+                syncDataFromCloud();
+                showToast("Connected to Cloud Database!", "success");
+            } else {
+                document.getElementById('logout-btn').style.display = 'none';
+                if(!localStorage.getItem('zen_guest')) {
+                    document.getElementById('auth-screen').style.display = 'flex';
+                } else {
+                    document.getElementById('auth-screen').style.display = 'none';
+                    initApp(); // Run empty local app
+                }
+            }
+        });
 
-        // Initialize Firebase & make it globally available to app.js
-        const app = initializeApp(firebaseConfig);
-        window.cloudDb = getFirestore(app);
-        window.cloudAuth = getAuth(app);
+        let isSignUp = false;
+        function toggleAuthMode() {
+            isSignUp = !isSignUp;
+            document.getElementById('auth-title').innerText = isSignUp ? "Create Cloud Account" : "Log In to Sync Data";
+            document.getElementById('auth-toggle').innerText = isSignUp ? "Already have an account? Log In" : "Don't have an account? Sign Up";
+            document.querySelector('#auth-screen .btn-primary').innerText = isSignUp ? "Create Account" : "Access Dashboard";
+        }
+
+        function handleAuth() {
+            const email = document.getElementById('auth-email').value;
+            const pass = document.getElementById('auth-pass').value;
+            if(!email || !pass) return showToast("Enter email and password", "error");
+            
+            if(isSignUp) {
+                cloudAuth.createUserWithEmailAndPassword(email, pass).catch(e => showToast(e.message, "error"));
+            } else {
+                cloudAuth.signInWithEmailAndPassword(email, pass).catch(e => showToast(e.message, "error"));
+            }
+        }
+
+        function continueOffline() {
+            localStorage.setItem('zen_guest', 'true');
+            document.getElementById('auth-screen').style.display = 'none';
+            showToast("Running in Local Offline Mode", "success");
+            initApp();
+        }
+
+        function logoutCloud() {
+            cloudAuth.signOut();
+            localStorage.removeItem('zen_guest');
+            window.location.reload();
+        }
+
+        function syncDataFromCloud() {
+            const docRef = cloudDb.collection("users").doc(cloudAuth.currentUser.uid);
+            docRef.get().then(doc => {
+                if (doc.exists) {
+                    const data = doc.data();
+                    localStorage.setItem("zen_db", JSON.stringify(data));
+                    initApp(); 
+                } else {
+                    // New User -> Push Empty DB
+                    const emptyDb = getEmptyDb();
+                    docRef.set(emptyDb).then(() => {
+                        localStorage.setItem("zen_db", JSON.stringify(emptyDb));
+                        initApp();
+                    });
+                }
+            });
+        }
+
+        // --- 2. LOCAL DB & STATE (ZERO MOCK DATA) ---
+        function getEmptyDb() {
+            return { 
+                invoices: [], expenses: [], clients: [], presets: [], recurringTemplates: [], 
+                settings: { userName: "User", companyName: "My Company", companySubtitle: "INVOICE", currency: "₹", prefix: "INV-2026-" } 
+            };
+        }
+
+        let db = getEmptyDb();
+        let currentCurrency = "₹";
+        let autoSaveTimer = null;
+
+        function getLocalDb() {
+            const localData = localStorage.getItem("zen_db");
+            if (localData) {
+                db = JSON.parse(localData);
+                currentCurrency = db.settings.currency || "₹";
+            } else {
+                db = getEmptyDb();
+                saveLocalDb();
+            }
+            return db;
+        }
+
+        function saveLocalDb() {
+            localStorage.setItem("zen_db", JSON.stringify(db));
+            if (isCloudSynced && cloudAuth.currentUser) {
+                cloudDb.collection("users").doc(cloudAuth.currentUser.uid).set(db).catch(e => console.error("Sync error", e));
+            }
+        }
+
+        // --- 3. UI RENDERERS ---
+        function initApp() {
+            getLocalDb();
+            applySettingsToUI();
+            switchView('dashboard');
+            
+            // Auto-save logic
+            document.getElementById("invoice-blueprint-form").addEventListener("input", () => {
+                document.getElementById('draft-badge').style.display = 'inline';
+                clearTimeout(autoSaveTimer);
+                autoSaveTimer = setTimeout(() => {
+                    localStorage.setItem('zen_draft_items', JSON.stringify(builderItems));
+                    document.getElementById('draft-badge').style.display = 'none';
+                }, 1000);
+            });
+        }
+
+        function switchView(v) {
+            document.querySelectorAll(".view-section, .nav-item").forEach(el => el.classList.remove("active"));
+            document.getElementById(`view-${v}`).classList.add("active");
+            document.getElementById(`nav-${v}`).classList.add("active");
+            if(v === 'dashboard') renderDashboard();
+            if(v === 'invoices') setInvoiceSubView('list');
+            if(v === 'expenses') renderExpensesHub();
+        }
+
+        function formatCurrency(val) {
+            return `${currentCurrency}${parseFloat(val).toLocaleString('en-IN')}`;
+        }
+
+        function showToast(msg, type='success') {
+            const wrap = document.getElementById("toast-wrapper");
+            const t = document.createElement("div");
+            t.className = `toast toast-${type}`;
+            t.innerHTML = `<span>${type==='error'?'⚠️':'✅'}</span> <span>${msg}</span>`;
+            wrap.appendChild(t);
+            setTimeout(() => t.remove(), 3000);
+        }
+
+        function toggleTheme() {
+            const root = document.documentElement;
+            const isDark = root.getAttribute("data-theme") === "dark";
+            root.setAttribute("data-theme", isDark ? "light" : "dark");
+            showToast(`Switched to ${isDark ? 'Light' : 'Dark'} Mode`, 'success');
+        }
+
+        // --- DASHBOARD ---
+        function renderDashboard() {
+            let col = 0, out = 0, over = 0, uCnt = 0;
+            db.invoices.forEach(i => {
+                if(i.status === 'Paid') col += i.total;
+                else if(i.status === 'Overdue') { out += i.total; over += i.total; uCnt++; }
+                else if(i.status === 'Sent') { out += i.total; uCnt++; }
+            });
+            document.getElementById('kpi-collected').innerText = formatCurrency(col);
+            document.getElementById('kpi-outstanding').innerText = formatCurrency(out);
+            
+            const exp = db.expenses.reduce((s,e)=>s+parseFloat(e.amount),0);
+            document.getElementById('kpi-expenses').innerText = formatCurrency(exp);
+            document.getElementById('kpi-profit').innerText = formatCurrency(col - exp);
+            
+            const list = document.getElementById('mini-overdue-list');
+            list.innerHTML = "";
+            const actionItems = db.invoices.filter(i => i.status !== 'Paid' && i.status !== 'Draft');
+            if(actionItems.length === 0) {
+                list.innerHTML = `<div style="text-align:center; padding:1rem; color:var(--text-muted);">No pending chases! 🎉</div>`;
+            } else {
+                actionItems.forEach(i => {
+                    list.innerHTML += `<div class="mini-invoice-item"><div><strong>${i.clientName}</strong><br><small>${i.id}</small></div><strong>${formatCurrency(i.total)}</strong></div>`;
+                });
+            }
+        }
+
+        // --- INVOICES DIRECTORY ---
+        function setInvoiceSubView(v) {
+            document.getElementById('invoice-list-subview').style.display = v==='list'?'block':'none';
+            document.getElementById('invoice-builder-subview').style.display = v==='builder'?'grid':'none';
+            document.querySelectorAll("#invoice-sub-tabs button").forEach(b => b.classList.remove('active'));
+            if(v === 'list') {
+                document.querySelectorAll("#invoice-sub-tabs button")[0].classList.add('active');
+                const tb = document.getElementById('invoice-tbody'); tb.innerHTML = '';
+                if(db.invoices.length === 0) {
+                    tb.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:var(--text-muted);">No invoices yet. Click Build Invoice to start!</td></tr>`;
+                } else {
+                    db.invoices.forEach(i => {
+                        tb.innerHTML += `<tr><td>${i.id}</td><td>${i.clientName}</td><td>${i.issueDate}</td><td>${formatCurrency(i.total)}</td><td><span class="status-badge status-${i.status.toLowerCase()}">${i.status}</span></td>
+                        <td><button class="btn-icon" title="Mark Paid" onclick="manuallyReconcileInvoice('${i.id}')">💰</button></td></tr>`;
+                    });
+                }
+            } else {
+                document.querySelectorAll("#invoice-sub-tabs button")[1].classList.add('active');
+                setupInvoiceBuilder();
+            }
+        }
+        
+        function manuallyReconcileInvoice(id) {
+            const inv = db.invoices.find(i=>i.id===id);
+            if(inv) { inv.status = 'Paid'; saveLocalDb(); renderDashboard(); setInvoiceSubView('list'); showToast('Marked as Paid!'); }
+        }
+
+        // --- BUILDER & AUTO-SAVE ---
+        let builderItems = [];
+        function setupInvoiceBuilder() {
+            const prefix = db.settings.prefix || "INV-2026-";
+            document.getElementById("inv-id-input").value = `${prefix}${String(db.invoices.length+1).padStart(3,'0')}`;
+            
+            const draft = localStorage.getItem('zen_draft_items');
+            if(draft) builderItems = JSON.parse(draft);
+            else builderItems = [{description:"", quantity:1, price:0}];
+            
+            const cs = document.getElementById('client-select'); cs.innerHTML='';
+            if(db.clients.length === 0) {
+                cs.innerHTML = '<option value="" disabled selected>No clients found. Add one...</option>';
+            } else {
+                db.clients.forEach(c => cs.innerHTML += `<option value="${c.id}">${c.name}</option>`);
+            }
+            
+            document.getElementById("issue-date-input").value = new Date().toISOString().substring(0,10);
+            
+            const due = new Date(); due.setDate(due.getDate() + 14);
+            document.getElementById("due-date-input").value = due.toISOString().substring(0,10);
+            
+            renderBuilderItems();
+            loadSelectedClient();
+        }
+
+        function loadSelectedClient() {
+            const dropdown = document.getElementById("client-select");
+            if (!dropdown.value) {
+                document.getElementById("a4-client-name").innerText = "Select Client...";
+                return;
+            }
+            const client = db.clients.find(c => c.id === dropdown.value);
+            if(client) {
+                document.getElementById("a4-client-name").innerText = client.name;
+                document.getElementById("a4-client-email").innerText = client.email;
+            }
+        }
+
+        function renderBuilderItems() {
+            const c = document.getElementById('builder-items-container'); c.innerHTML='';
+            builderItems.forEach((it, idx) => {
+                c.innerHTML += `<div class="line-item-row">
+                    <input type="text" class="form-control" placeholder="Description" value="${it.description}" oninput="builderItems[${idx}].description=this.value; updateLiveInvoice()">
+                    <input type="number" class="form-control" placeholder="Qty" value="${it.quantity}" min="1" oninput="builderItems[${idx}].quantity=this.value; updateLiveInvoice()">
+                    <input type="number" class="form-control" placeholder="Price" value="${it.price}" min="0" oninput="builderItems[${idx}].price=this.value; updateLiveInvoice()">
+                    <button type="button" class="btn-icon" style="color:var(--color-rose);" onclick="removeLine(${idx})">❌</button>
+                </div>`;
+            });
+            updateLiveInvoice();
+        }
+        function addNewLineItemInput() { builderItems.push({description:"", quantity:1, price:0}); renderBuilderItems(); }
+        function removeLine(i) { 
+            if(builderItems.length > 1) { builderItems.splice(i,1); renderBuilderItems(); } 
+            else showToast("Must have at least one line item", "error");
+        }
+
+        function updateLiveInvoice() {
+            document.getElementById('a4-inv-id').innerText = document.getElementById('inv-id-input').value;
+            document.getElementById('a4-date-issued').innerText = document.getElementById('issue-date-input').value;
+            document.getElementById('a4-date-due').innerText = document.getElementById('due-date-input').value;
+            
+            const tb = document.getElementById('a4-items-tbody'); tb.innerHTML = '';
+            let sub = 0;
+            builderItems.forEach(it => {
+                const tot = it.quantity * it.price; sub+=tot;
+                tb.innerHTML += `<tr><td>${it.description || '<span style="color:#94a3b8;font-style:italic;">Empty item...</span>'}</td><td style="text-align:center;">${it.quantity}</td><td style="text-align:right;">${formatCurrency(it.price)}</td><td style="text-align:right;">${formatCurrency(tot)}</td></tr>`;
+            });
+            
+            const tax = parseFloat(document.getElementById("tax-rate-input").value) || 0;
+            const disc = parseFloat(document.getElementById("discount-rate-input").value) || 0;
+            const taxAmt = sub * (tax/100);
+            const discAmt = sub * (disc/100);
+            const grand = sub + taxAmt - discAmt;
+
+            document.getElementById('a4-subtotal').innerText = formatCurrency(sub);
+            document.getElementById('a4-tax-amount').innerText = formatCurrency(taxAmt);
+            document.getElementById('a4-discount-amount').innerText = "-" + formatCurrency(discAmt);
+            document.getElementById('a4-total').innerText = formatCurrency(grand);
+        }
+
+        function saveGeneratedInvoice(status) {
+            const dropdown = document.getElementById("client-select");
+            if (!dropdown.value) { showToast("Please add and select a client first.", "error"); return; }
+            
+            const client = db.clients.find(c => c.id === dropdown.value);
+            const inv = {
+                id: document.getElementById('inv-id-input').value,
+                clientName: client.name,
+                issueDate: document.getElementById('issue-date-input').value,
+                dueDate: document.getElementById('due-date-input').value,
+                items: builderItems,
+                total: parseFloat(document.getElementById('a4-total').innerText.replace(/[^\d.-]/g, '')),
+                status: status
+            };
+            db.invoices.push(inv);
+            saveLocalDb();
+            localStorage.removeItem('zen_draft_items'); // clear draft
+            showToast("Invoice Saved!");
+            setInvoiceSubView('list');
+        }
+
+        // --- DOWNLOAD ONE CLICK PDF ---
+        function downloadPDF() {
+            const element = document.getElementById('a4-document');
+            const opt = {
+                margin: 0,
+                filename: document.getElementById('inv-id-input').value + '.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'in', format: 'a4', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(element).save();
+            showToast("Downloading PDF...", "success");
+        }
+
+        // --- CLIENTS ---
+        function openAddClientModal() { document.getElementById('add-client-modal').style.display='flex'; }
+        function saveNewClient() {
+            const name = document.getElementById('new-client-name').value;
+            const email = document.getElementById('new-client-email').value;
+            const id = `C-${Date.now()}`;
+            db.clients.push({id, name, email});
+            saveLocalDb();
+            document.getElementById('add-client-modal').style.display='none';
+            setupInvoiceBuilder();
+            document.getElementById('client-select').value = id;
+            loadSelectedClient();
+            showToast("Client added!");
+        }
+
+        // --- EXPENSES ---
+        function renderExpensesHub() {
+            document.getElementById("exp-date").value = new Date().toISOString().substring(0, 10);
+            const tb = document.getElementById("expenses-tbody"); tb.innerHTML = '';
+            if(db.expenses.length === 0) {
+                tb.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted); padding:1rem;">No expenses logged.</td></tr>`;
+            } else {
+                db.expenses.forEach(e => {
+                    tb.innerHTML += `<tr><td>${e.date}</td><td>${e.description}</td><td>${formatCurrency(e.amount)}</td><td><button class="btn-icon" onclick="deleteExpense('${e.id}')">❌</button></td></tr>`;
+                });
+            }
+        }
+        function saveNewExpense() {
+            db.expenses.push({
+                id: `E-${Date.now()}`,
+                description: document.getElementById('exp-desc').value,
+                amount: document.getElementById('exp-amount').value,
+                date: document.getElementById('exp-date').value
+            });
+            saveLocalDb(); document.getElementById('expense-log-form').reset();
+            renderExpensesHub(); showToast("Expense logged!");
+        }
+        function deleteExpense(id) {
+            db.expenses = db.expenses.filter(e => e.id !== id);
+            saveLocalDb(); renderExpensesHub(); showToast("Expense deleted");
+        }
+
+        // --- LOGO, SETTINGS, & WIPE ---
+        function openSettingsModal() {
+            document.getElementById('settings-company-input').value = db.settings.companyName || "";
+            document.getElementById('settings-currency-input').value = db.settings.currency || "₹";
+            document.getElementById('settings-prefix-input').value = db.settings.prefix || "INV-2026-";
+            
+            // Reset danger zone UI safely
+            document.getElementById('reset-step-1').style.display = 'block';
+            document.getElementById('reset-step-2').style.display = 'none';
+            document.getElementById('reset-confirm-input').value = '';
+            
+            document.getElementById('settings-modal').style.display = 'flex';
+        }
+
+        document.getElementById('settings-logo-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if(!file) return;
+            const reader = new FileReader();
+            reader.onload = function(event) { db.settings.companyLogo = event.target.result; };
+            reader.readAsDataURL(file);
+        });
+
+        function saveSettings() {
+            db.settings.companyName = document.getElementById('settings-company-input').value;
+            db.settings.currency = document.getElementById('settings-currency-input').value;
+            db.settings.prefix = document.getElementById('settings-prefix-input').value;
+            
+            currentCurrency = db.settings.currency;
+            saveLocalDb();
+            applySettingsToUI();
+            document.getElementById('settings-modal').style.display = 'none';
+            showToast("Settings Updated!");
+        }
+
+        function applySettingsToUI() {
+            document.getElementById('a4-my-company').innerText = db.settings.companyName || "My Company";
+            const logoImg = document.getElementById('a4-custom-logo');
+            if(db.settings.companyLogo) {
+                logoImg.src = db.settings.companyLogo;
+                logoImg.style.display = 'block';
+                document.getElementById('a4-my-company').style.display = 'none';
+            }
+        }
+
+        // FACTORY RESET EXECUTION
+        function executeFactoryReset() {
+            const input = document.getElementById('reset-confirm-input').value;
+            if (input === "DELETE") {
+                localStorage.removeItem("zen_db");
+                localStorage.removeItem("zen_draft_items");
+                if (isCloudSynced && cloudAuth.currentUser) {
+                    const emptyDb = getEmptyDb();
+                    cloudDb.collection("users").doc(cloudAuth.currentUser.uid).set(emptyDb).then(() => {
+                        window.location.reload();
+                    });
+                } else {
+                    window.location.reload();
+                }
+            } else {
+                showToast("Please type exactly 'DELETE'.", "error");
+            }
+        }
     </script>
-    <script src="mockData.js"></script>
-    <script src="app.js"></script>
 </body>
 </html>
